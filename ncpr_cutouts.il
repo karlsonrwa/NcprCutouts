@@ -1,7 +1,8 @@
-; ncpr_cutouts.il   version 1.0, 15.12.2026
+; ncpr_cutouts.il   version 1.1, 15.12.2026
 ;
 ; Authors: Karlson_RWA and Claude
-; SPDX-License-Identifier: MIT (see the LICENSE file)
+; SPDX-License-Identifier: MIT
+; The licence text is the LICENSE file of the repository.
 ;
 ; For Allegro PCB Editor. Tested in 24.1 and 25.1, without a window.
 ;
@@ -20,28 +21,41 @@
 ;
 ; Use:
 ;     add ncpr cutouts        the command; also the menu item Add - NC Panel Route
-;                             cutouts, right above the stock Text item
-;     skill NCPR_Cutouts()    the same; NCPR_Cutouts( 0.05) makes every circle 0.05
-;                             wider per side, in user units
-;     skill NCPR_List()       what is on the board now; changes nothing
+;                             cutouts, right above the stock Text item. A run of the
+;                             command is one undo step: Ctrl+Z takes it back whole
+;     skill NCPR_List()       what is on the board now; changes nothing, the select
+;                             set included
 ;     skill NCPR_Audit()      the same as a property list (see NCPR_Audit below)
 ;     skill NCPR_Delete()     delete the circles of the group and the group itself
-; A run is one undo step, and all circles of all runs are one group, NCPR_CUTOUTS:
-; Ctrl+Z, NCPR_Delete(), or Find Filter = Groups, pick a circle, Delete.
+;     skill NCPR_Cutouts()    a run, as the command makes it; NCPR_Cutouts( 0.05) makes
+;                             every circle 0.05 wider per side, in user units
+; What is typed as skill ... is no undo step: Allegro's skill command records none, so
+; Ctrl+Z does not take back NCPR_Cutouts() or NCPR_Delete() typed that way (measured
+; without a window in 24.1 and 25.1). For wider circles that Ctrl+Z can take back, set
+; NCPR_Oversize and run the command. All circles of all runs are one group,
+; NCPR_CUTOUTS; to remove them: NCPR_Delete(), or Find Filter = Groups, pick a
+; circle, Delete. Without the group - circles drawn before there was one -
+; NCPR_Delete() deletes every circle of the CUTOUT layer centred on a mill-tab hole,
+; whoever drew it; a shape that is not a circle stays.
 ;
 ; Every run checks the group before it draws. A circle dragged off its hole,
 ; stretched to a wrong radius, or doubled would put a wrong hole into the 3D model,
-; which is worse than none: such circles are named in the console and deleted. A
-; correct circle on a hole but outside the group is taken into the group, not drawn
-; again. Any other shape of the CUTOUT layer outside the group whose centre is on a
-; mill-tab hole - a second circle, or one of a wrong radius - is named and deleted the
-; same way. A shape of the layer on no mill-tab hole (a cutout of your own) is never
-; touched, nor is anything in the group that is not a shape of the CUTOUT layer. When
-; the mill tabs are gone, the circles the group still holds are deleted. So a run ends
-; with exactly one correct circle per hole. Centres and radii match within NCPR_Tol,
-; never finer than one database unit: a 2-decimal design stores a radius of 0.275 as
-; 0.28, and that still counts as right. Vias and circles are found whether their
-; layers are visible or not, and visibility is left as it is.
+; which is worse than none: such circles are named in the console and deleted, and so
+; are a shape of the group that is not a circle and a circle of the group on a hole
+; that gets none (see "Not supported"). A correct circle on a hole but outside the
+; group is taken into the group, not drawn again. Any other shape of the CUTOUT layer
+; outside the group whose centre is on a mill-tab hole - a second circle, one of a
+; wrong radius, a square - is named and deleted the same way. A shape of the layer on
+; no mill-tab hole (a cutout of your own) is never touched, nor is one outside the
+; group on a hole that gets no circle, nor anything in the group that is not a shape
+; of the CUTOUT layer. When the mill tabs are gone, the circles the group still holds
+; are deleted. Two mill-tab vias on one point are one hole and get one circle. So a
+; run ends with exactly one correct circle per hole. A circle is a shape whose every
+; segment is an arc of one centre and one radius. Centres and radii match within
+; NCPR_Tol, never finer than one database unit: a 2-decimal design stores a radius of
+; 0.275 as 0.28, and that still counts as right. Vias and circles are found whether
+; their layers are visible or not, and visibility is left as it is. A run, NCPR_List
+; and the others leave the select set as it was, but for what they delete.
 ;
 ; Settings - globals, set back to these values each time the file loads, so set
 ; them after the load line:
@@ -52,6 +66,7 @@
 ;     NCPR_Adopt      t                         nil = leave correct ungrouped circles out
 ;     NCPR_Tol        0.001                     centre and radius tolerance, user units
 ;     NCPR_PadRex     "^MILLTAB_HOLE"           which padstack names are mill-tab holes
+; Write a decimal with a point: NCPR_Oversize = 0,05 is read as 0, without a word.
 ;
 ; Not supported: a hole that is not one round drill at the via's centre - a slot, a
 ; square drill, a multi-drill, a drill offset from the via - gets no circle, since a
@@ -78,14 +93,26 @@
 ;    called from someone else's prog, silently leaves that one;
 ;  - an Allegro without a window still has its menu: axlUIMenuFind, axlUIMenuInsert
 ;    and axlUIMenuDump work there (measured in 24.1 and 25.1), so loading the file
-;    headless inserts the menu item too.
+;    headless inserts the menu item too;
+;  - an object deleted while selected leaves the select set by itself (measured in
+;    24.1 and 25.1), so a select set put back before a run deletes holds nothing
+;    deleted afterwards; axlAddSelectObject puts back a line or a shape after the find
+;    filter was set to vias only;
+;  - a function typed as skill ... is no undo step, a command registered with ?undo t
+;    is one (measured in 24.1 and 25.1).
 ;
 ; History
 ;   1.0  (2026-12-15) the standalone version of ncpr_cutouts 1.6 of the ESKD_TEXT
 ;        repository; unlike 1.6, a hole that is not one round drill at the via's
 ;        centre gets no circle (1.6 drew one of its drillDiameter)
+;   1.1  (2026-12-15) after the first acceptance round: a shape that is not a circle
+;        is never taken for a correct cutout (1.0 took a square the drill's width for
+;        one); two mill-tab vias on one point get one circle (1.0 replaced one at
+;        every run); a circle of the group on a hole that gets none is named for that,
+;        not as resized; the select set is put back; NCPR_Delete without the group
+;        deletes circles only; the header says what typed skill calls cannot undo
 
-NCPR_ScriptVersion = "1.0"		; plain assignment: a reload must report the version it loaded
+NCPR_ScriptVersion = "1.1"		; plain assignment: a reload must report the version it loaded
 
 ;---- menu parameters
 defvar( NCPR_CommandName	"add ncpr cutouts")
@@ -119,28 +146,35 @@ procedure( _NCPRTol()
 	max( float( NCPR_Tol) _NCPRDbUnit())
 )
 
-procedure( _NCPRSamePoint( p1 p2)
-	let( (tol)
-		tol = _NCPRTol()
-		(abs( xCoord( p1) - xCoord( p2)) <= tol) && (abs( yCoord( p1) - yCoord( p2)) <= tol)
-	)
+; tol: _NCPRTol() unless the caller has it already (it asks the design for its units)
+procedure( _NCPRSamePoint( p1 p2 @optional (tol _NCPRTol()))
+	(abs( xCoord( p1) - xCoord( p2)) <= tol) && (abs( yCoord( p1) - yCoord( p2)) <= tol)
 )
 
 procedure( _NCPRSameLen( f1 f2)
 	abs( f1 - f2) <= _NCPRTol()
 )
 
-; The radius of a circular shape: from its one circular segment when it has one, else from
-; its box.
-procedure( _NCPRShapeR( o_shape)
-	let( (segs bb)
+; The radius of a shape that is a circle - every segment an arc of one centre and one
+; radius: Allegro draws a circle as one arc, but two halves make one too - or nil for
+; any other shape. A square as wide as the drill is no cutout for a round hole, though
+; its box is that of the circle (1.0 took the half width of the box for a radius).
+procedure( _NCPRCircleR( o_shape)
+	let( (segs a)
 		segs = o_shape->segments
-		if( segs && !cdr( segs) && (car( segs)->objType == "arc") && car( segs)->isCircle
-		then car( segs)->radius
-		else
-			bb = o_shape->bBox
-			(xCoord( cadr( bb)) - xCoord( car( bb))) / 2.0
+		a = car( segs)
+		when( segs && forall( sg segs sg->objType == "arc")
+				&& forall( sg cdr( segs) _NCPRSamePoint( sg->xy a->xy) && _NCPRSameLen( sg->radius a->radius))
+			a->radius
 		)
+	)
+)
+
+; "r=0.3", or "not a circle": how the console names a shape it reports
+procedure( _NCPRRText( o_shape)
+	let( (r)
+		r = _NCPRCircleR( o_shape)
+		if( r sprintf( nil "r=%L" r) "not a circle")
 	)
 )
 
@@ -167,6 +201,23 @@ procedure( _NCPRViaUnder( o_shape l_vias)
 	)
 )
 
+; One via per hole. Two mill-tab vias on one point drill one hole; a circle for each
+; would be a second circle on it, which the next run deletes and draws again, run after
+; run (1.0 did). The first via found stands for the hole. Answers
+; ( l_holes l_twins ): the vias that stand for a hole each, and ( via its_hole ) pairs.
+procedure( _NCPRHoles( l_vias)
+	let( (tol holes twins k)
+		tol = _NCPRTol()
+		foreach( v l_vias
+			k = car( exists( h holes _NCPRSamePoint( h->xy v->xy tol)))
+			if( k
+			then twins = cons( list( v k) twins)
+			else holes = cons( v holes))
+		)
+		list( reverse( holes) reverse( twins))
+	)
+)
+
 procedure( _NCPRLayerOk()
 	if( axlIsLayer( NCPR_CutLayer)
 	then t
@@ -184,14 +235,16 @@ procedure( _NCPRLayerOk()
 ; Every via whose padstack name matches NCPR_PadRex, visible or not: axlAddSelectAll
 ; alone sees only what the colour settings show, "INVISIBLE" in ?enabled lifts that. The
 ; filter set here is SKILL's own - the user's Find Filter is not touched. The select set
-; is left empty.
+; is put back as it was (1.0 left it empty, NCPR_List too).
 procedure( _NCPRFindVias()
-	let( (sel)
+	let( (was sel)
+		was = axlGetSelSet()
 		axlClearSelSet()
 		axlSetFindFilter( ?enabled list( "NOALL" "VIAS" "INVISIBLE") ?onButtons list( "NOALL" "VIAS"))
 		axlAddSelectAll()
 		sel = axlGetSelSet()
 		axlClearSelSet()
+		when( was  axlAddSelectObject( was))
 		setof( v sel
 			stringp( v->name) && rexMatchp( NCPR_PadRex upperCase( v->name))
 		)
@@ -239,18 +292,21 @@ procedure( _NCPRGroupShapes()
 ;  Returns a disembodied property list:
 ;	 ->good		group cutouts that sit on a hole with the right radius
 ;	 ->stray	group cutouts with no milltab hole under them (moved away)
-;	 ->resized	group cutouts on a hole but with a wrong radius
+;	 ->resized	group cutouts on a hole but of a wrong radius, not a circle, or on a
+;				hole that gets no circle (not one round drill)
 ;	 ->dupe		group cutouts doubling a hole already covered
 ;	 ->adopt	correct circles on the layer that are NOT in the group
-;	 ->outside	other shapes on the layer, NOT in the group, centred on a milltab hole:
-;				a second circle on a covered hole, or a wrong radius (removed like ->stray)
-;	 ->missing	vias that have no correct circle at all
+;	 ->outside	other shapes on the layer, NOT in the group, centred on a milltab hole
+;				that gets a circle: a second circle on a covered hole, a wrong radius,
+;				a shape that is not a circle (removed like ->stray)
+;	 ->missing	holes that have no correct circle at all (one via for each)
 ;	 ->foreign	group members that are not shapes on the CUTOUT layer (left alone)
+;  A second via on the point of another is no hole of its own (see _NCPRHoles).
 ;============================================================================
 
 procedure( NCPR_Audit( @optional (oversize NCPR_Oversize))
 	let( (vias members layer v wantR gotR (covered nil) (r ncons(nil)))
-		vias    = _NCPRFindVias()
+		vias    = car( _NCPRHoles( _NCPRFindVias()))
 		members = _NCPRGroupShapes()
 		layer   = _NCPRLayerShapes()
 		r->good = nil  r->stray = nil  r->resized = nil
@@ -265,8 +321,8 @@ procedure( NCPR_Audit( @optional (oversize NCPR_Oversize))
 				( memq( v covered)	r->dupe  = cons( s r->dupe))
 				( t
 					wantR = _NCPRWantR( v oversize)
-					gotR  = _NCPRShapeR( s)
-					if( wantR && _NCPRSameLen( gotR wantR)
+					gotR  = _NCPRCircleR( s)
+					if( wantR && gotR && _NCPRSameLen( gotR wantR)
 						then
 							r->good = cons( s r->good)
 							covered = cons( v covered)
@@ -281,8 +337,8 @@ procedure( NCPR_Audit( @optional (oversize NCPR_Oversize))
 				v = _NCPRViaUnder( s vias)
 				wantR = v && _NCPRWantR( v oversize)
 				when( wantR
-					gotR  = _NCPRShapeR( s)
-					if( and( null( memq( v covered)) _NCPRSameLen( gotR wantR))
+					gotR  = _NCPRCircleR( s)
+					if( and( gotR null( memq( v covered)) _NCPRSameLen( gotR wantR))
 						then
 							r->adopt = cons( s r->adopt)
 							covered  = cons( v covered)
@@ -301,9 +357,10 @@ procedure( NCPR_Audit( @optional (oversize NCPR_Oversize))
 ;============================================================================
 
 procedure( NCPR_List()
-	let( (a vias)
+	let( (a vias twins)
 		vias = _NCPRFindVias()
 		a    = NCPR_Audit()
+		twins = cadr( _NCPRHoles( vias))
 		printf( "\n=== ncedit milltab vias: %d ===\n", length(vias))
 		foreach( v vias
 			printf( "  %-20s @ %-18L  drill=%L  hole=%L\n",
@@ -311,6 +368,8 @@ procedure( NCPR_List()
 					(v->definition && v->definition->drillDiameter),
 					(v->definition && v->definition->holeType))
 		)
+		when( twins
+			printf( "  %d of them on the point of another: one hole, one circle each pair\n", length( twins)))
 		printf( "=== group '%s': %s ===\n",
 				NCPR_GroupName, if( _NCPRFindGroup() "exists" "not created yet"))
 		printf( "  in place      : %d\n", length(a->good))
@@ -322,13 +381,13 @@ procedure( NCPR_List()
 		printf( "  missing       : %d\n", length(a->missing))
 		printf( "  not cutouts   : %d (left alone)\n\n", length(a->foreign))
 		foreach( s a->stray
-			printf( "  ! moved       : @ %L  r=%L\n", axlMidPointLine(s->bBox), _NCPRShapeR(s)))
+			printf( "  ! moved       : @ %L  %s\n", axlMidPointLine(s->bBox), _NCPRRText(s)))
 		foreach( s a->resized
-			printf( "  ! wrong radius: @ %L  r=%L\n", axlMidPointLine(s->bBox), _NCPRShapeR(s)))
+			printf( "  ! wrong radius: @ %L  %s\n", axlMidPointLine(s->bBox), _NCPRRText(s)))
 		foreach( s a->dupe
-			printf( "  ! duplicate   : @ %L  r=%L\n", axlMidPointLine(s->bBox), _NCPRShapeR(s)))
+			printf( "  ! duplicate   : @ %L  %s\n", axlMidPointLine(s->bBox), _NCPRRText(s)))
 		foreach( s a->outside
-			printf( "  ! outside     : @ %L  r=%L\n", axlMidPointLine(s->bBox), _NCPRShapeR(s)))
+			printf( "  ! outside     : @ %L  %s\n", axlMidPointLine(s->bBox), _NCPRRText(s)))
 		a
 	)
 )
@@ -359,21 +418,48 @@ procedure( NCPR_Cutouts( @optional (oversize NCPR_Oversize))
 		a   = NCPR_Audit( oversize)
 		bad = append( a->stray append( a->resized append( a->dupe a->outside)))
 
+; --- two vias on one point: one hole, one circle (the audit counted one)
+		foreach( tw cadr( _NCPRHoles( vias))
+			if( equal( _NCPRWantR( car( tw) oversize) _NCPRWantR( cadr( tw) oversize))
+			then
+				printf( "!NOTE - %s @ %L sits on another milltab via: one hole, one circle.\n",
+						car( tw)->name, car( tw)->xy)
+			else
+				printf( "!WARNING - %s @ %L sits on %s, of another drill: the hole gets the circle of %s.\n",
+						car( tw)->name, car( tw)->xy, cadr( tw)->name, cadr( tw)->name)))
+
 ; --- complain loudly: a cutout in the wrong place is worse than none at all
 		foreach( s a->stray
 			printf( "!WARNING - a cutout of group '%s' sits at %L with no milltab hole under it (moved?).\n",
 					NCPR_GroupName, axlMidPointLine(s->bBox)))
 		foreach( s a->resized
-			printf( "!WARNING - a cutout of group '%s' at %L has radius %L (resized?).\n",
-					NCPR_GroupName, axlMidPointLine(s->bBox), _NCPRShapeR(s)))
+			v = _NCPRViaUnder( s vias)
+			cond(
+				( null( _NCPRWantR( v oversize))
+					printf( "!WARNING - a cutout of group '%s' at %L is on a hole that gets no circle (hole %L, drill %L).\n",
+							NCPR_GroupName, axlMidPointLine(s->bBox), (v->definition && v->definition->holeType),
+							(v->definition && v->definition->drillDiameter)))
+				( null( _NCPRCircleR( s))
+					printf( "!WARNING - a cutout of group '%s' at %L is not a circle.\n",
+							NCPR_GroupName, axlMidPointLine(s->bBox)))
+				( t
+					printf( "!WARNING - a cutout of group '%s' at %L has radius %L (resized?).\n",
+							NCPR_GroupName, axlMidPointLine(s->bBox), _NCPRCircleR(s)))
+			)
+		)
 		foreach( s a->dupe
 			printf( "!WARNING - a second cutout of group '%s' on the hole at %L.\n",
 					NCPR_GroupName, axlMidPointLine(s->bBox)))
 		foreach( s a->outside
 			v = _NCPRViaUnder( s vias)
-			printf( "!WARNING - a shape outside group '%s' on the hole at %L has radius %L (the hole needs %L%s).\n",
-					NCPR_GroupName, axlMidPointLine(s->bBox), _NCPRShapeR(s), _NCPRWantR( v oversize),
-					if( _NCPRSameLen( _NCPRShapeR(s) _NCPRWantR( v oversize)) ", and it has its cutout already" "")))
+			if( _NCPRCircleR( s)
+			then
+				printf( "!WARNING - a shape outside group '%s' on the hole at %L has radius %L (the hole needs %L%s).\n",
+						NCPR_GroupName, axlMidPointLine(s->bBox), _NCPRCircleR(s), _NCPRWantR( v oversize),
+						if( _NCPRSameLen( _NCPRCircleR(s) _NCPRWantR( v oversize)) ", and it has its cutout already" ""))
+			else
+				printf( "!WARNING - a shape outside group '%s' on the hole at %L is not a circle (the hole needs radius %L).\n",
+						NCPR_GroupName, axlMidPointLine(s->bBox), _NCPRWantR( v oversize))))
 		when( a->foreign
 			printf( "!NOTE - group '%s' also holds %d object(s) that are not cutouts; left alone.\n",
 					NCPR_GroupName, length( a->foreign)))
@@ -445,11 +531,12 @@ procedure( NCPR_Delete()
 	let( (grp kill mark n)
 		grp  = _NCPRFindGroup()
 		kill = _NCPRGroupShapes()
-; fallback for cutouts made before the grouping existed: match by position
+; fallback for cutouts made before the grouping existed: the circles centred on a milltab
+; hole, whoever drew them; a shape that is not a circle is none of ours (1.0 deleted it)
 		unless( grp
 			let( (vias)
 				vias = _NCPRFindVias()
-				kill = setof( s _NCPRLayerShapes() _NCPRViaUnder( s vias))
+				kill = setof( s _NCPRLayerShapes() _NCPRCircleR( s) && _NCPRViaUnder( s vias))
 		)	)
 		n = length(kill)
 		if( n > 0 || grp
