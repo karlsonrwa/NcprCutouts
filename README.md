@@ -32,13 +32,15 @@ of the command is one undo step. Allegro empties the select set when the
 command starts, as it does for an empty command registered the same way;
 the calls typed as `skill ...` leave it as it was. `skill NCPR_List()`
 prints what is on the board without changing it, the holes that get no
-circle apart from the missing circles; `skill NCPR_Delete()` removes the
-group's circles (with no group, every circle centred on a tab hole). A call
-typed as `skill ...` is not an undo step: Ctrl+Z does not take it back. The
-settings (`NCPR_Oversize`, `NCPR_Tol`, `NCPR_FixStrays`, `NCPR_Adopt`, ...)
-are at the top of the file; each load sets them back, so set your own after
-the `load` line. Write decimals with a point: `NCPR_Oversize = 0,05` is read
-as 0, without a word.
+circle apart from the missing circles; `skill NCPR_Delete()` removes every
+shape of that layer in the group, the circles and any other put into it,
+then the group (with no group, every circle centred on a tab hole). A call
+typed as `skill ...` is not an undo step: Ctrl+Z does not take it back, and
+after one, even `skill NCPR_List()`, Ctrl+Z no longer takes back the run of
+the command before it. The settings (`NCPR_Oversize`, `NCPR_Tol`,
+`NCPR_FixStrays`, `NCPR_Adopt`, ...) are at the top of the file; each load
+sets them back, so set your own after the `load` line. Write decimals with
+a point: `NCPR_Oversize = 0,05` is read as 0, without a word.
 
 Tested without a window in Allegro 24.1 and 25.1. Not affiliated with
 Cadence. MIT licence.

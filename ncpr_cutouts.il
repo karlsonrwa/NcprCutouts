@@ -1,4 +1,4 @@
-; ncpr_cutouts.il   version 1.2, 15.12.2026
+; ncpr_cutouts.il   version 1.3, 15.12.2026
 ;
 ; Authors: Karlson_RWA and Claude
 ; SPDX-License-Identifier: MIT
@@ -23,15 +23,20 @@
 ;     add ncpr cutouts        the command; also the menu item Add - NC Panel Route
 ;                             cutouts, inserted right above the stock Text item (what
 ;                             another file inserts there later comes between). A run of
-;                             the command is one undo step: Ctrl+Z takes it back whole
+;                             the command is one undo step: Ctrl+Z takes it back whole,
+;                             unless a call was typed as skill ... after it (below)
 ;     skill NCPR_List()       what is on the board now; changes nothing, the select
 ;                             set included
 ;     skill NCPR_Audit()      the same as a property list (see NCPR_Audit below)
-;     skill NCPR_Delete()     delete the circles of the group and the group itself
+;     skill NCPR_Delete()     delete every shape of the CUTOUT layer in the group - its
+;                             circles and any other put into it - and the group itself;
+;                             anything else in the group stays
 ;     skill NCPR_Cutouts()    a run, as the command makes it; NCPR_Cutouts( 0.05) makes
 ;                             every circle 0.05 wider per side, in user units
 ; What is typed as skill ... is no undo step: Allegro's skill command records none, so
-; Ctrl+Z does not take back NCPR_Cutouts() or NCPR_Delete() typed that way (measured
+; Ctrl+Z does not take back NCPR_Cutouts() or NCPR_Delete() typed that way. Nor does
+; Ctrl+Z reach past such a call: after one - skill NCPR_List() or skill 1+1 alike - it
+; no longer takes back the run of the command before it, not even twice (all measured
 ; without a window in 24.1 and 25.1). For wider circles that Ctrl+Z can take back, set
 ; NCPR_Oversize and run the command. All circles of all runs are one group,
 ; NCPR_CUTOUTS; to remove them: NCPR_Delete(), or Find Filter = Groups, pick a
@@ -60,11 +65,11 @@
 ; design stores a radius of 0.275 as 0.28, and that still counts as right. Vias and
 ; circles are found whether their layers are visible or not, and visibility is left as
 ; it is. Called from SKILL, or typed as skill ..., a run, NCPR_List and the others
-; leave the select set as it was, but for what they delete. Starting the command - the
-; menu item, or add ncpr cutouts - empties it: Allegro does that for a command of the
-; interactive kind, which a command must be to be one undo step; an empty command
-; registered the same way empties it too, one of the general kind does not (measured
-; without a window in 24.1 and 25.1).
+; leave the select set as it was, a group selected as a whole included, but for what
+; they delete. Starting the command - the menu item, or add ncpr cutouts - empties it:
+; Allegro does that for a command of the interactive kind, which a command must be to
+; be one undo step; an empty command registered the same way empties it too, one of
+; the general kind does not (measured without a window in 24.1 and 25.1).
 ;
 ; Settings - globals, set back to these values each time the file loads, so set
 ; them after the load line:
@@ -107,11 +112,15 @@
 ;  - an object deleted while selected leaves the select set by itself (measured in
 ;    24.1 and 25.1), so a select set put back before a run deletes holds nothing
 ;    deleted afterwards; axlAddSelectObject puts back a line or a shape after the find
-;    filter was set to vias only;
+;    filter was set to vias only, but a group selected as a whole only under a filter
+;    of groups alone - under vias only it adds nothing, under "ALLTYPES" the group's
+;    members (measured in 24.1 and 25.1), hence _NCPRPutBack;
 ;  - a function typed as skill ... is no undo step, a command registered with ?undo t
-;    is one (measured in 24.1 and 25.1); ?undo works for the interactive kind only (the
-;    SKILL reference, axlCmdRegister), and starting such a command empties the select
-;    set, a general one keeps it (measured without a window in 24.1 and 25.1).
+;    is one (measured in 24.1 and 25.1), and after a typed one undo no longer reaches
+;    the run of the command before it (measured without a window in 24.1 and 25.1, with
+;    skill 1+1 too); ?undo works for the interactive kind only (the SKILL reference,
+;    axlCmdRegister), and starting such a command empties the select set, a general
+;    one keeps it (measured without a window in 24.1 and 25.1).
 ;
 ; History
 ;   1.0  (2026-12-15) the standalone version of ncpr_cutouts 1.6 of the ESKD_TEXT
@@ -130,8 +139,13 @@
 ;        and NCPR_Audit count a hole that gets no circle apart from the missing ones;
 ;        the header and README say what a shape in the group on no hole gets and that
 ;        starting the command empties the select set
+;   1.3  (2026-12-15) after the third acceptance round: a group selected as a whole
+;        stays selected after NCPR_List, NCPR_Audit and a run (1.2 dropped it from the
+;        select set); the header and README say that NCPR_Delete deletes every shape of
+;        the layer in the group, not only its circles, and that after a call typed as
+;        skill ... Ctrl+Z no longer takes back the run of the command before it
 
-NCPR_ScriptVersion = "1.2"		; plain assignment: a reload must report the version it loaded
+NCPR_ScriptVersion = "1.3"		; plain assignment: a reload must report the version it loaded
 
 ;---- menu parameters
 defvar( NCPR_CommandName	"add ncpr cutouts")
@@ -265,6 +279,25 @@ procedure( _NCPRLayerOk()
 ;  find - by the database, not by what the colour settings show
 ;============================================================================
 
+; Put a select set back as it was. axlAddSelectObject puts back a via, a line or a shape
+; after the find filter was set to vias only, but a group selected as a whole only under
+; a filter of groups alone: under vias only or "NOALL" it adds nothing, under "ALLTYPES"
+; the group's members (measured in 24.1 and 25.1). So the other objects go back under
+; the vias-only filter, then the groups under one of groups alone - SKILL's own filters
+; both; the user's Find Filter is not touched.
+procedure( _NCPRPutBack( l_sel)
+	let( (grps rest)
+		grps = setof( o l_sel o->objType == "group")
+		rest = setof( o l_sel o->objType != "group")
+		when( rest
+			axlSetFindFilter( ?enabled list( "NOALL" "VIAS" "INVISIBLE") ?onButtons list( "NOALL" "VIAS"))
+			axlAddSelectObject( rest))
+		when( grps
+			axlSetFindFilter( ?enabled list( "NOALL" "GROUPS") ?onButtons list( "NOALL" "GROUPS"))
+			axlAddSelectObject( grps))
+	)
+)
+
 ; Every via whose padstack name matches NCPR_PadRex, visible or not: axlAddSelectAll
 ; alone sees only what the colour settings show, "INVISIBLE" in ?enabled lifts that. The
 ; filter set here is SKILL's own - the user's Find Filter is not touched. The select set
@@ -277,7 +310,7 @@ procedure( _NCPRFindVias()
 		axlAddSelectAll()
 		sel = axlGetSelSet()
 		axlClearSelSet()
-		when( was  axlAddSelectObject( was))
+		_NCPRPutBack( was)
 		setof( v sel
 			stringp( v->name) && rexMatchp( NCPR_PadRex upperCase( v->name))
 		)
@@ -296,7 +329,7 @@ procedure( _NCPRFindGroup()
 		old = axlGetSelSet()
 		r = car( errset( axlSelectByName( "GROUP" NCPR_GroupName)))
 		axlClearSelSet()
-		when( old  axlAddSelectObject( old))
+		_NCPRPutBack( old)
 		car( r)
 	)
 )
